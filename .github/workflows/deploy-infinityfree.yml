@@ -1,0 +1,104 @@
+name: Deploy ke InfinityFree
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-infinityfree
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: fileinfo, gd, mbstring, pdo_mysql, xml, zip
+          tools: composer:v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install PHP dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare deployment package
+        run: |
+          mkdir -p deploy/app_core
+          cp -a public/. deploy/
+          cp -a app artisan bootstrap config database resources routes storage vendor composer.json composer.lock deploy/app_core/
+
+          if [ -f .htaccess ]; then
+            cp .htaccess deploy/app_core/.htaccess
+          else
+            printf '%s\n' \
+              '<IfModule mod_authz_core.c>' \
+              '    Require all denied' \
+              '</IfModule>' \
+              '<IfModule !mod_authz_core.c>' \
+              '    Order allow,deny' \
+              '    Deny from all' \
+              '</IfModule>' > deploy/app_core/.htaccess
+          fi
+
+          cat > deploy/index.php <<'PHP'
+          <?php
+
+          use Illuminate\Foundation\Application;
+          use Illuminate\Http\Request;
+
+          define('LARAVEL_START', microtime(true));
+
+          $appPath = __DIR__.'/app_core';
+
+          if (file_exists($maintenance = $appPath.'/storage/framework/maintenance.php')) {
+              require $maintenance;
+          }
+
+          require $appPath.'/vendor/autoload.php';
+
+          /** @var Application $app */
+          $app = require_once $appPath.'/bootstrap/app.php';
+
+          $app->handleRequest(Request::capture());
+          PHP
+
+      - name: Verify FTP configuration
+        env:
+          FTP_SERVER_DIR: ${{ vars.FTP_SERVER_DIR }}
+        run: |
+          if [ -z "$FTP_SERVER_DIR" ]; then
+            echo "Tambahkan repository variable FTP_SERVER_DIR, misalnya htdocs/."
+            exit 1
+          fi
+
+      - name: Deploy via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.6
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ vars.FTP_SERVER_DIR }}
+          protocol: ftp
+          local-dir: deploy/
+          log-level: minimal
