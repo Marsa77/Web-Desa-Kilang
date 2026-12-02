@@ -119,11 +119,11 @@ class ComplaintController extends Controller
                 }
 
                 // Generate nama file unik
-                $filename = time().'_'.uniqid().'.'.$file->getClientOriginalExtension();
+                $filename = time().'_'.uniqid().'.'.$file->guessExtension();
                 $directory = 'upload';
 
                 // Pastikan folder ada
-                $fullPath = storage_path('app/public/'.$directory);
+                $fullPath = public_path('storage/'.$directory);
                 if (! file_exists($fullPath)) {
                     mkdir($fullPath, 0755, true);
                 }
@@ -207,18 +207,18 @@ class ComplaintController extends Controller
             try {
                 // Hapus file lama jika ada
                 if (! empty($complaint->photo_prof)) {
-                    $oldPath = storage_path('app/public/'.$complaint->photo_prof);
+                    $oldPath = public_path('storage/'.$complaint->photo_prof);
                     if (file_exists($oldPath)) {
                         unlink($oldPath);
                     }
                 }
 
                 // Generate nama file unik
-                $filename = time().'_'.uniqid().'.'.$file->getClientOriginalExtension();
+                $filename = time().'_'.uniqid().'.'.$file->guessExtension();
                 $directory = 'upload';
 
                 // Pastikan folder ada
-                $fullPath = storage_path('app/public/'.$directory);
+                $fullPath = public_path('storage/'.$directory);
                 if (! file_exists($fullPath)) {
                     mkdir($fullPath, 0755, true);
                 }
@@ -266,7 +266,7 @@ class ComplaintController extends Controller
         }
 
         if (! empty($complaint->photo_prof)) {
-            $filePath = storage_path('app/public/'.$complaint->photo_prof);
+            $filePath = public_path('storage/'.$complaint->photo_prof);
             if (file_exists($filePath)) {
                 unlink($filePath);
             }
